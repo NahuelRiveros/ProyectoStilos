@@ -155,7 +155,9 @@ function Formulario({ prenda, listas }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(enviar)} noValidate className="space-y-4 pb-4">
+    // scroll-m: al llevar la vista a un campo (error, teclado), que no quede bajo la barra del panel
+    // ni bajo la de "Guardar" (más alta en el celular, con los botones apilados).
+    <form onSubmit={handleSubmit(enviar)} noValidate className="space-y-4 pb-4 [&_*]:scroll-mt-20 [&_*]:scroll-mb-48 sm:[&_*]:scroll-mb-28">
       <header>
         <h1 className="text-2xl font-extrabold text-slate-900">{prenda ? `Editar ${prenda.nombre}` : "Nueva prenda"}</h1>
         <p className="mt-0.5 text-sm text-slate-500">Primero elegí qué vas a cargar: de eso salen los talles y las características.</p>
