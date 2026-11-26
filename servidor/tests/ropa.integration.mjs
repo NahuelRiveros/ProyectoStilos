@@ -250,6 +250,10 @@ test("PostgreSQL: catálogo de ropa, tienda y pedidos por WhatsApp", async (t) =
       const conFoto = (await catalogo.arbolCategorias()).find((c) => c.id === mujer.id);
       assert.match(conFoto.foto ?? "", /^https:\/\//);
       assert.equal("foto" in conFoto.hijas[0], false, "solo las principales");
+      // ROP-88: la cantidad es la misma que lista el catálogo para esa categoría.
+      const enCatalogo = (await catalogo.listarCatalogo({ pagina: 1, categoria: mujer.id })).paginacion.total;
+      assert.ok(enCatalogo > 0);
+      assert.equal(conFoto.cantidad, enCatalogo);
       // Ocultar la categoría de arriba oculta todo lo de abajo.
       await listas.actualizarCategoria(mujer.id, { nombre: "Mujer", padre_id: null, orden: 0, activo: false });
       assert.equal((await catalogo.listarCatalogo({ pagina: 1 })).items.length, 0);

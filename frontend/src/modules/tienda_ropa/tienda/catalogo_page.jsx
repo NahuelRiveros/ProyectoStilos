@@ -1,16 +1,20 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronRight, SlidersHorizontal, X } from "lucide-react";
-import SearchField from "../../../core/controls/ui/search_field.jsx";
+import { ArrowRight, ChevronRight, Sparkles, SlidersHorizontal, X } from "lucide-react";
 import Pagination from "../../../core/controls/ui/pagination.jsx";
-import { useCatalogo, useCategoriasTienda, useFiltrosTienda } from "../hooks/use_ropa.js";
+import { useCatalogo, useCategoriasTienda, useFiltrosTienda, useMarcasTienda } from "../hooks/use_ropa.js";
 import { cn } from "../../../core/utils/cn.js";
+import { imagenCloudinary } from "../../../core/utils/imagen_cloudinary.js";
 import PrendaCard from "./prenda_card.jsx";
+import CintaMarcas from "./cinta_marcas.jsx";
 import { ErrorReintentar, GrillaCargando, Vacio } from "./estados.jsx";
-import MuestraColor from "./muestra_color.jsx";
+import PanelFiltros from "./panel_filtros.jsx";
+import FiltrosActivos from "./filtros_activos.jsx";
+import { filtrosElegidos } from "./filtros_elegidos.js";
 
 const CAMPOS = ["q", "categoria", "marca", "color", "talle", "car", "ofertas", "orden", "pagina"];
 const ORDENES = [["novedades", "Novedades"], ["menor_precio", "Menor precio"], ["mayor_precio", "Mayor precio"]];
+const prendasTexto = (n) => `${n} ${n === 1 ? "prenda" : "prendas"}`;
 
 /** Camino de la raíz a la categoría `id` dentro del árbol, o []. */
 function caminoA(arbol, id) {
@@ -22,7 +26,7 @@ function caminoA(arbol, id) {
   return [];
 }
 
-/** Catálogo (ROP-11, ROP-28, ROP-39): búsqueda, categorías con migas, marca, color, talle, características, ofertas y orden. Todo en la URL. */
+/** Catálogo (ROP-11, ROP-28, ROP-39, ROP-88 a ROP-91): búsqueda, categorías con migas, filtros, ofertas y orden. Todo en la URL. */
 export default function CatalogoPage() {
   const [params, setParams] = useSearchParams();
   const filtros = useMemo(() => Object.fromEntries(CAMPOS.map((c) => [c, params.get(c) ?? ""]).filter(([, v]) => v)), [params]);
@@ -32,13 +36,18 @@ export default function CatalogoPage() {
   const categorias = useCategoriasTienda();
   // ROP-28: las opciones son las de la categoría elegida (en Calzado, solo números de calzado).
   const opciones = useFiltrosTienda(filtros.categoria);
+  const marcas = useMarcasTienda();
 
-  const [verFiltros, setVerFiltros] = useState(false);
+  const arbol = categorias.data ?? [];
+  const camino = caminoA(arbol, numero("categoria"));
+  const actual = camino.at(-1);
+  // ROP-88: solo las subcategorías con prendas, con cuántas tiene cada una.
+  const hijas = (actual ? actual.hijas : arbol).filter((c) => c.cantidad > 0);
 
   // poner: fija un valor (vacío lo saca). Cualquier cambio que no sea de página vuelve a la página 1.
   const poner = useCallback((campo, valor) => {
-    setParams((actual) => {
-      const nuevo = new URLSearchParams(actual);
+    setParams((anterior) => {
+      const nuevo = new URLSearchParams(anterior);
       if (valor === "" || valor == null) nuevo.delete(campo); else nuevo.set(campo, valor);
       if (campo !== "pagina") nuevo.delete("pagina");
       return nuevo;
@@ -53,17 +62,31 @@ export default function CatalogoPage() {
     if (nuevas.has(id)) nuevas.delete(id); else nuevas.add(id);
     poner("car", [...nuevas].join(","));
   };
-  // El orden no es un filtro: se mantiene al quitar filtros.
+  // La categoría y el orden no son filtros: se mantienen al limpiar.
   const limpiar = () => setParams({ ...(actual && { categoria: String(actual.id) }), ...(filtros.orden && { orden: filtros.orden }) });
 
-  const arbol = categorias.data ?? [];
-  const camino = caminoA(arbol, numero("categoria"));
-  const actual = camino.at(-1);
-  const hijas = actual ? actual.hijas : arbol;
-  const hayFiltros = ["marca", "color", "talle", "car", "q", "ofertas"].some((c) => filtros[c]);
+  const elegidos = filtrosElegidos(filtros, opciones.data, caracteristicas);
+  const quitar = (f) => (f.campo === "car" ? alternarCaracteristica(f.valor) : poner(f.campo, ""));
+  const hayFiltros = elegidos.length > 0;
+  // ROP-91: la portada y las marcas, solo en "Todo" sin filtros; adentro de una categoría van directo las prendas.
+  const conPortada = !actual && !hayFiltros;
+  const total = prendas.data?.paginacion.total;
+
+  // ROP-90: en celular los filtros abren en una hoja desde abajo (se cierra con Escape o tocando afuera).
+  const [verFiltros, setVerFiltros] = useState(false);
+  const cerrarRef = useRef(null);
+  useEffect(() => {
+    if (!verFiltros) return undefined;
+    const conEscape = (e) => { if (e.key === "Escape") setVerFiltros(false); };
+    document.addEventListener("keydown", conEscape);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    cerrarRef.current?.focus();
+    return () => { document.removeEventListener("keydown", conEscape); document.body.style.overflow = antes; };
+  }, [verFiltros]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-9">
       <nav aria-label="Ubicación" className="flex flex-wrap items-center gap-1 text-sm text-(--kt-ink-soft)">
         <button type="button" onClick={() => poner("categoria", "")} className="min-h-11 hover:text-(--kt-ink)">Todo</button>
         {camino.map((c) => (
@@ -73,97 +96,72 @@ export default function CatalogoPage() {
           </span>
         ))}
       </nav>
-      <h1 className="kt-display text-4xl font-semibold sm:text-5xl">{actual?.nombre ?? "Colección"}</h1>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="mb-1 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.24em] text-(--kt-accent-comercial)"><Sparkles size={14} aria-hidden="true" /> Selección multimarca</p>
+          <h1 className="kt-display text-4xl font-black uppercase leading-none tracking-tight sm:text-5xl">{actual?.nombre ?? "Colección"}</h1>
+        </div>
+        <span className="hidden pb-1 text-sm font-medium text-(--kt-ink-soft) sm:block">Encontrá eso que va con vos.</span>
+      </div>
+
+      {conPortada && (
+        <>
+          <section aria-labelledby="catalogo-campana" className="relative isolate mb-7 min-h-64 overflow-hidden rounded-[1.6rem] bg-(--kt-night) text-white">
+            {prendas.data?.items?.find((p) => p.foto)?.foto && <img src={imagenCloudinary(prendas.data.items.find((p) => p.foto).foto, 1100)} alt="" aria-hidden="true" className="absolute inset-y-0 right-0 h-full w-full object-cover object-center opacity-35 sm:w-3/5 sm:opacity-55" />}
+            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-(--kt-night) via-(--kt-night)/90 to-(--kt-night)/20" />
+            <div className="relative flex min-h-64 max-w-2xl flex-col items-start justify-center p-6 sm:min-h-72 sm:p-10">
+              <p className="text-[10px] font-extrabold uppercase tracking-[.25em] text-(--kt-accent-on-dark)">Nueva temporada | Stilo's</p>
+              <h2 id="catalogo-campana" className="kt-display mt-3 max-w-lg text-3xl font-black uppercase leading-[.98] tracking-tight sm:text-5xl">Tu próximo look está acá</h2>
+              <p className="mt-3 max-w-md text-sm leading-6 text-white/75 sm:text-base">Explorá prendas, descubrí tus marcas favoritas y encontrá algo para cada día.</p>
+              <Link to="/catalogo?ofertas=1" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-(--kt-accent-on-dark) px-5 text-sm font-extrabold uppercase tracking-wide text-(--kt-night) transition hover:-translate-y-0.5 hover:bg-white">Ver promociones <ArrowRight size={16} aria-hidden="true" /></Link>
+            </div>
+          </section>
+          {(marcas.data?.length ?? 0) > 0 && <section aria-label="Explorar por marca" className="mb-8 rounded-2xl border border-(--kt-border) bg-(--kt-bg-soft) p-4 sm:p-5"><div className="mb-3 flex items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-(--kt-accent-comercial)">Tus favoritas</p><h2 className="kt-display mt-1 text-lg font-extrabold uppercase tracking-tight sm:text-xl">Marcas que marcan estilo</h2></div><span className="hidden text-xs text-(--kt-ink-soft) sm:block">Elegí una para ver su colección</span></div><CintaMarcas marcas={marcas.data} /></section>}
+        </>
+      )}
 
       {hijas.length > 0 && (
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <nav aria-label="Subcategorías" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {hijas.map((c) => (
-            <button key={c.id} type="button" onClick={() => poner("categoria", c.id)} className="min-h-11 shrink-0 rounded-full border border-(--kt-border) bg-white px-4 text-sm font-semibold hover:border-(--kt-petrol)">
-              {c.nombre}
+            <button key={c.id} type="button" onClick={() => poner("categoria", c.id)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--kt-border) bg-white pl-4 pr-3 text-sm font-semibold hover:border-(--kt-petrol)">
+              {c.nombre} <span className="rounded-full bg-(--kt-bg-soft) px-2 text-xs text-(--kt-ink-soft)">{c.cantidad}</span>
             </button>
           ))}
-        </div>
+        </nav>
       )}
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[15rem_1fr]">
-        <aside aria-label="Filtros" className="h-fit rounded-2xl border border-(--kt-border) bg-white p-4">
-          <button type="button" aria-expanded={verFiltros} aria-controls="filtros-catalogo" onClick={() => setVerFiltros((v) => !v)}
-            className="flex min-h-11 w-full items-center gap-2 font-semibold lg:hidden">
-            <SlidersHorizontal size={17} aria-hidden="true" /> {verFiltros ? "Ocultar filtros" : "Filtrar"}
-          </button>
-          <p className="hidden min-h-11 items-center gap-2 font-semibold lg:flex"><SlidersHorizontal size={17} aria-hidden="true" /> Filtrar</p>
-          <div id="filtros-catalogo" className={cn("mt-3 space-y-5 lg:block", !verFiltros && "hidden")}>
-            <SearchField value={filtros.q ?? ""} onSearch={(q) => poner("q", q)} label="Buscar prendas" placeholder="Buscar…" />
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" checked={filtros.ofertas === "1"} onChange={(e) => poner("ofertas", e.target.checked ? "1" : "")} className="h-5 w-5 accent-(--kt-accent-comercial)" />
-              Solo ofertas
-            </label>
-            {(opciones.data?.colores.length ?? 0) > 0 && (
-              <fieldset>
-                <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-(--kt-ink-soft)">Color</legend>
-                <div className="flex flex-wrap gap-2">
-                  {opciones.data.colores.map((c) => (
-                    <button key={c.id} type="button" title={c.nombre} aria-label={c.nombre} aria-pressed={numero("color") === c.id} onClick={() => alternar("color", c.id)}
-                      className={cn("h-11 w-11 rounded-full border-2 p-1 transition", numero("color") === c.id ? "border-(--kt-petrol)" : "border-transparent hover:border-(--kt-border)")}>
-                      <MuestraColor color={c} className="h-full w-full" />
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {(opciones.data?.grupos_talle.length ?? 0) > 0 && (
-              <fieldset>
-                <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-(--kt-ink-soft)">Talle</legend>
-                <div className="space-y-3">
-                  {opciones.data.grupos_talle.map((g) => (
-                    <div key={g.id}>
-                      {/* Con un solo grupo no hace falta el título (ej. en Calzado). */}
-                      {opciones.data.grupos_talle.length > 1 && <p className="mb-1.5 text-xs text-(--kt-ink-soft)">{g.nombre}</p>}
-                      <div className="flex flex-wrap gap-2">
-                        {g.talles.map((t) => (
-                          <button key={t.id} type="button" aria-pressed={numero("talle") === t.id} aria-label={`Talle ${t.nombre} (${g.nombre})`} onClick={() => alternar("talle", t.id)}
-                            className={cn("min-h-11 min-w-11 rounded-xl border px-3 text-sm font-semibold", numero("talle") === t.id ? "border-(--kt-petrol) bg-(--kt-petrol) text-(--kt-accent-on-dark)" : "border-(--kt-border) hover:border-(--kt-petrol)")}>
-                            {t.nombre}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {(opciones.data?.caracteristicas ?? []).map((g) => (
-              <fieldset key={g.id}>
-                <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-(--kt-ink-soft)">{g.nombre}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {g.caracteristicas.map((c) => (
-                    <button key={c.id} type="button" aria-pressed={caracteristicas.has(c.id)} onClick={() => alternarCaracteristica(c.id)}
-                      className={cn("min-h-11 rounded-full border px-4 text-sm font-semibold", caracteristicas.has(c.id) ? "border-(--kt-petrol) bg-(--kt-petrol) text-(--kt-accent-on-dark)" : "border-(--kt-border) hover:border-(--kt-petrol)")}>
-                      {c.nombre}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            ))}
-            {(opciones.data?.marcas.length ?? 0) > 0 && (
-              <label className="block">
-                <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-(--kt-ink-soft)">Marca</span>
-                <select value={filtros.marca ?? ""} onChange={(e) => poner("marca", e.target.value)} className="min-h-11 w-full rounded-xl border border-(--kt-border) bg-white px-3 text-sm">
-                  <option value="">Todas</option>
-                  {opciones.data.marcas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-                </select>
-              </label>
-            )}
-          </div>
-        </aside>
+        <div onClick={(e) => { if (e.target === e.currentTarget) setVerFiltros(false); }}
+          className={cn(verFiltros ? "fixed inset-0 z-50 flex items-end bg-(--kt-night)/50 lg:static lg:z-auto lg:bg-transparent" : "hidden", "lg:block")}>
+          <aside aria-label="Filtros" role={verFiltros ? "dialog" : undefined} aria-modal={verFiltros || undefined}
+            className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-white lg:h-fit lg:max-h-none lg:rounded-2xl lg:border lg:border-(--kt-border)">
+            <div className="flex items-center justify-between gap-2 border-b border-(--kt-border) px-4 py-2 lg:border-0 lg:pt-4">
+              <p className="flex min-h-11 items-center gap-2 font-semibold"><SlidersHorizontal size={17} aria-hidden="true" /> Filtros</p>
+              <button ref={cerrarRef} type="button" onClick={() => setVerFiltros(false)} aria-label="Cerrar filtros" className="grid h-11 w-11 place-items-center rounded-full hover:bg-(--kt-bg-soft) lg:hidden">
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="overflow-y-auto px-4 py-3">
+              <PanelFiltros filtros={filtros} opciones={opciones.data} numero={numero} alternar={alternar}
+                caracteristicas={caracteristicas} alternarCaracteristica={alternarCaracteristica} poner={poner} />
+            </div>
+            <div className="flex gap-3 border-t border-(--kt-border) p-4 lg:hidden">
+              {hayFiltros && <button type="button" onClick={limpiar} className="min-h-12 rounded-xl border border-(--kt-border) px-4 text-sm font-semibold">Limpiar</button>}
+              <button type="button" onClick={() => setVerFiltros(false)} className="min-h-12 flex-1 rounded-xl bg-(--kt-accent-comercial) px-4 text-sm font-bold text-white">
+                {total === undefined ? "Ver prendas" : `Ver ${prendasTexto(total)}`}
+              </button>
+            </div>
+          </aside>
+        </div>
 
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            {hayFiltros ? (
-              <button type="button" onClick={limpiar} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-(--kt-accent-comercial)">
-                <X size={15} aria-hidden="true" /> Quitar filtros
-              </button>
-            ) : <span />}
+            <button type="button" aria-haspopup="dialog" aria-expanded={verFiltros} onClick={() => setVerFiltros(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-(--kt-border) bg-white px-4 text-sm font-semibold lg:hidden">
+              <SlidersHorizontal size={17} aria-hidden="true" /> Filtrar
+              {hayFiltros && <span className="rounded-full bg-(--kt-petrol) px-1.5 text-xs text-(--kt-accent-on-dark)">{elegidos.length}</span>}
+            </button>
+            <p aria-live="polite" className="hidden text-sm text-(--kt-ink-soft) lg:block">{total !== undefined && prendasTexto(total)}</p>
             <label className="flex items-center gap-2 text-sm">
               <span className="text-(--kt-ink-soft)">Ordenar</span>
               <select value={filtros.orden ?? "novedades"} onChange={(e) => poner("orden", e.target.value === "novedades" ? "" : e.target.value)} className="min-h-11 rounded-xl border border-(--kt-border) bg-white px-3 font-semibold">
@@ -171,11 +169,12 @@ export default function CatalogoPage() {
               </select>
             </label>
           </div>
+          <FiltrosActivos elegidos={elegidos} quitar={quitar} limpiar={limpiar} />
           {prendas.isPending ? <GrillaCargando cantidad={12} />
             : prendas.isError ? <ErrorReintentar consulta={prendas} mensaje="No pudimos cargar las prendas." />
             : prendas.data.items.length === 0 ? (
               <Vacio titulo="No encontramos prendas">
-                {hayFiltros ? "Probá con otros filtros." : <>Todavía no hay prendas en esta categoría. <Link to="/catalogo" className="font-semibold underline">Ver toda la colección</Link></>}
+                {hayFiltros ? "Probá sacando algún filtro." : <>Todavía no hay prendas en esta categoría. <Link to="/catalogo" className="font-semibold underline">Ver toda la colección</Link></>}
               </Vacio>
             )
             : (

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { PRENDAS, abrirFiltros, simularApi, sinDesborde } from "./api_simulada.js";
+import { PRENDAS, abrirFiltros, cerrarFiltros, simularApi, sinDesborde } from "./api_simulada.js";
 
 // Tienda sin cuenta (ROP-11 a ROP-30): catálogo, ficha y pedido por WhatsApp.
 
@@ -7,6 +7,12 @@ test("catálogo: filtros de la categoría, talles agrupados, características, o
   const api = await simularApi(page);
   await page.goto("/catalogo?categoria=1");
   await expect(page.getByRole("heading", { name: "Mujer", level: 1 })).toBeVisible();
+  // ROP-91: adentro de una categoría no está la portada: las prendas van primero.
+  await expect(page.getByRole("heading", { name: "Tu próximo look está acá" })).toHaveCount(0);
+  // ROP-88: las subcategorías vacías no aparecen; las otras dicen cuántas prendas tienen.
+  const subcategorias = page.getByRole("navigation", { name: "Subcategorías" });
+  await expect(subcategorias.getByRole("button", { name: "Remeras 3" })).toBeVisible();
+  await expect(subcategorias.getByRole("button", { name: /Tops/ })).toHaveCount(0);
   // ROP-28: las opciones se piden para la categoría elegida.
   await expect.poll(() => api.ultimo("GET", "/ropa/catalogo/filtros")?.query.categoria).toBe("1");
   await abrirFiltros(page, info);
@@ -14,25 +20,38 @@ test("catálogo: filtros de la categoría, talles agrupados, características, o
   await expect(page.getByRole("button", { name: "Talle 8 (Niños)" })).toBeVisible();
 
   // ROP-39: varias características a la vez, juntas en la URL; tocar una elegida la saca.
-  await page.getByRole("button", { name: "Liso" }).click();
-  await page.getByRole("button", { name: "Algodón" }).click();
+  // ROP-90: las secciones de características arrancan plegadas.
+  await page.getByText("Estampa", { exact: true }).click();
+  await page.getByText("Material", { exact: true }).click();
+  await page.getByRole("button", { name: "Liso", exact: true }).click();
+  await page.getByRole("button", { name: "Algodón", exact: true }).click();
   await expect(page).toHaveURL(/car=1%2C5/);
-  await expect(page.getByRole("button", { name: "Algodón" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Algodón", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => api.ultimo("GET", "/ropa/catalogo/prendas")?.query.car).toBe("1,5");
-  await page.getByRole("button", { name: "Liso" }).click();
+  await page.getByRole("button", { name: "Liso", exact: true }).click();
   await expect(page).toHaveURL(/car=5(&|$)/);
 
   // El tilde sigue a la URL (se marca cuando termina la navegación): se toca y se espera.
-  await page.getByLabel("Solo ofertas").click();
-  await expect(page.getByLabel("Solo ofertas")).toBeChecked();
+  await page.getByLabel("Solo ofertas", { exact: true }).click();
+  await expect(page.getByLabel("Solo ofertas", { exact: true })).toBeChecked();
   await expect(page).toHaveURL(/ofertas=1/);
+  await cerrarFiltros(page, info);
   await page.getByLabel("Ordenar").selectOption("menor_precio");
   await expect(page).toHaveURL(/orden=menor_precio/);
   await expect.poll(() => api.ultimo("GET", "/ropa/catalogo/prendas")?.query).toMatchObject({ categoria: "1", ofertas: "1", orden: "menor_precio" });
 
-  // Quitar filtros saca las ofertas pero conserva el orden y la categoría.
-  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  // ROP-89: se ve qué filtros hay puestos y se saca uno solo.
+  const elegidos = page.getByRole("group", { name: "Filtros elegidos" });
+  await expect(elegidos.getByRole("button", { name: "Quitar Solo ofertas" })).toBeVisible();
+  await elegidos.getByRole("button", { name: "Quitar Algodón" }).click();
+  await expect(page).not.toHaveURL(/car=/);
+  await expect(page).toHaveURL(/ofertas=1/);
+  if (info.project.name !== "desktop") await expect(page.getByRole("button", { name: "Filtrar" })).toContainText("1");
+
+  // "Limpiar todo" saca las ofertas pero conserva el orden y la categoría.
+  await elegidos.getByRole("button", { name: "Limpiar todo" }).click();
   await expect(page).toHaveURL(/orden=menor_precio/);
+  await expect(page).toHaveURL(/categoria=1/);
   await expect(page).not.toHaveURL(/ofertas=1/);
   // ROP-73: la etiqueta de oferta muestra el descuento.
   await expect(page.getByText("-29%", { exact: true }).first()).toBeVisible();
@@ -136,6 +155,8 @@ test("inicio: portada, beneficios, cinta de marcas con logos, categorías y marc
   await expect(page.getByRole("heading", { name: "Lo nuevo de Taverniti" })).toBeVisible();
   await expect(page.locator('section[aria-labelledby="marca-destacada"]').getByRole("link", { name: "Ver colección" })).toHaveAttribute("href", "/catalogo?marca=1");
   await expect(page.getByRole("link", { name: /^Mujer/ })).toHaveAttribute("href", "/catalogo?categoria=1");
+  // ROP-88: Niños no tiene prendas, así que el inicio no la ofrece.
+  await expect(page.getByRole("link", { name: /^Niños/ })).toHaveCount(0);
   const cinta = page.getByRole("region", { name: "Marcas oficiales" });
   // Las de proyecto/config/marcas_config.js se ven con su logo; una sin logo, con su nombre en negrita.
   await expect(cinta.getByRole("img", { name: "Taverniti" })).toBeVisible();

@@ -110,6 +110,17 @@ export function armarArbol(categorias) {
   return raices;
 }
 
+/**
+ * ROP-88: a cada categoría del árbol le suma `cantidad`: sus prendas más las de las de adentro (así
+ * "Pantalones" cuenta las de "Pantalones › Cargo"). `propias`: Map id de categoría → prendas cargadas ahí.
+ */
+export function contarPorRama(arbol, propias) {
+  return arbol.map((nodo) => {
+    const hijas = contarPorRama(nodo.hijas, propias);
+    return { ...nodo, hijas, cantidad: (propias.get(nodo.id) ?? 0) + hijas.reduce((suma, h) => suma + h.cantidad, 0) };
+  });
+}
+
 /** Ids de una categoría y todas sus descendientes (filtrar "Mujer" incluye "Mujer › Remeras"). */
 export function conDescendientes(categorias, id) {
   const ids = new Set([id]);

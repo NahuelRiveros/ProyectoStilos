@@ -26,6 +26,8 @@ export default function InicioTienda({ textos }) {
   const listaNovedades = novedades.data?.items ?? [];
   const listaOfertas = (ofertas.data?.items ?? []).slice(0, MAX_OFERTAS);
   const fotosHero = listaNovedades.filter((prenda) => prenda.foto).slice(0, 3);
+  // ROP-88: como en el catálogo, una categoría sin prendas no se ofrece.
+  const conPrendas = (categorias.data ?? []).filter((c) => c.cantidad > 0);
 
   return (
     <div className="stilos-home overflow-hidden">
@@ -45,7 +47,7 @@ export default function InicioTienda({ textos }) {
       )}
       {marcas.isError && <div className="px-4 pt-8 sm:px-6"><div className="mx-auto max-w-7xl"><ErrorReintentar consulta={marcas} mensaje="No pudimos cargar las marcas." /></div></div>}
 
-      {(categorias.data?.length ?? 0) > 0 && <CategoriasConFoto categorias={categorias.data} textos={textos} />}
+      {conPrendas.length > 0 && <CategoriasConFoto categorias={conPrendas} textos={textos} />}
 
       {ofertas.isError && <div className="px-4 pt-8 sm:px-6"><div className="mx-auto max-w-7xl"><ErrorReintentar consulta={ofertas} mensaje="No pudimos cargar las ofertas." /></div></div>}
       {listaOfertas.length > 0 && <FilaOfertas items={listaOfertas} textos={textos} />}

@@ -51,6 +51,10 @@ siga su estado. Sin pagos con tarjeta dentro de la web.
 | --- | --- | --- |
 | ROP-10 | Inicio: carrusel (core), nombre, categorías principales y novedades. | ⚠️ sin test (revisado en capturas) |
 | ROP-11 | Catálogo con búsqueda, categorías por niveles con migas, color y talle (en la misma variante y disponible), marca, diseño, "Solo ofertas" y orden (novedades, menor o mayor precio); todo en la URL. | ✅ `ropa_reglas.test.mjs` › "ROP-11…"; `ropa.integration.mjs` › "ROP-10 a ROP-12…" y "ROP-17…" |
+| ROP-88 | Las subcategorías del catálogo muestran cuántas prendas a la vista tienen (sumando las de adentro); las que no tienen ninguna no aparecen, ni en el catálogo ni en las categorías del inicio ([cambio](../cambios/2026-11-catalogo-filtros.md)). | ✅ `ropa_reglas.test.mjs` › "ROP-88…"; `ropa.integration.mjs` › "ROP-10 a ROP-12…"; `tienda.spec.js` › "catálogo…" y "inicio…" |
+| ROP-89 | Arriba de las prendas, una etiqueta por cada filtro puesto ("Color: Negro", "Talle M", "Solo ofertas", la búsqueda…) que lo saca al tocarla, y "Limpiar todo" (conserva categoría y orden). | ✅ `tienda.spec.js` › "catálogo…" |
+| ROP-90 | Panel de filtros con secciones plegables: Color, Talle y Marca abiertas; las características plegadas salvo que tengan algo elegido. En celular abre como hoja desde abajo, con "Filtrar (n)" y "Ver N prendas". | ✅ `tienda.spec.js` › "catálogo…" (3 tamaños); pantalla: capturas |
+| ROP-91 | La portada del catálogo y la cinta de marcas salen solo en "Todo" sin filtros; adentro de una categoría o filtrando, las prendas van directo debajo del título. | ✅ `tienda.spec.js` › "catálogo…" |
 | ROP-12 | Ficha: fotos, marca y diseño, todos los talles del grupo con los que no hay tachados (ROP-85), migas y "También en:" (ROP-30). | ✅ `ropa.integration.mjs` (datos); pantalla: capturas |
 | ROP-19 | "También te puede gustar": hasta 4 de la misma categoría, sin la prenda ni sus otros colores. | ✅ `ropa.integration.mjs` › "ROP-17…" |
 | ROP-22 | "Compartir": menú del teléfono o copiar el link. | ✅ `ropa_web.test.mjs` › "ROP-22…"; `tienda.spec.js` › "ficha…" |

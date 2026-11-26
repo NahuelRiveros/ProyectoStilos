@@ -52,7 +52,14 @@ export async function simularApi(page, { rol = null, datosCompletos = true } = {
   const especiales = new Map();
   const base = {
     "GET /banners": () => ({ carrusel: [], cinta: [] }),
-    "GET /ropa/catalogo/categorias": () => [{ id: 1, nombre: "Mujer", slug: "mujer", padre_id: null, hijas: [] }, { id: 4, nombre: "Niños", slug: "ninos", padre_id: null, hijas: [] }],
+    // ROP-88: Tops no tiene prendas (la tienda no la muestra).
+    "GET /ropa/catalogo/categorias": () => [
+      { id: 1, nombre: "Mujer", slug: "mujer", padre_id: null, cantidad: 3, hijas: [
+        { id: 2, nombre: "Remeras", slug: "remeras", padre_id: 1, cantidad: 3, hijas: [] },
+        { id: 3, nombre: "Tops", slug: "tops", padre_id: 1, cantidad: 0, hijas: [] },
+      ] },
+      { id: 4, nombre: "Niños", slug: "ninos", padre_id: null, cantidad: 0, hijas: [] },
+    ],
     "GET /ropa/catalogo/filtros": () => ({ marcas: [{ id: 1, nombre: "Taverniti" }], colores: [negro, rojo, azul], grupos_talle: [ROPA, NINOS],
       caracteristicas: [{ id: 1, nombre: "Estampa", caracteristicas: [{ id: 1, nombre: "Liso" }, { id: 2, nombre: "Rayado" }] }, { id: 2, nombre: "Material", caracteristicas: [{ id: 5, nombre: "Algodón" }] }] }),
     "GET /ropa/catalogo/prendas": () => ({ items: PRENDAS, paginacion: { page: 1, limit: 24, total: PRENDAS.length, totalPages: 1 } }),
@@ -132,7 +139,12 @@ export async function sinDesborde(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
 }
 
-/** En celular los filtros del catálogo están plegados detrás de "Filtrar". */
+/** En celular los filtros del catálogo abren en una hoja desde abajo, detrás de "Filtrar" (ROP-90). */
 export async function abrirFiltros(page, info) {
   if (info.project.name !== "desktop") await page.getByRole("button", { name: "Filtrar" }).click();
+}
+
+/** Cierra la hoja de filtros del celular con "Ver N prendas" para volver a la grilla. */
+export async function cerrarFiltros(page, info) {
+  if (info.project.name !== "desktop") await page.getByRole("button", { name: /^Ver \d+ prendas?$/ }).click();
 }

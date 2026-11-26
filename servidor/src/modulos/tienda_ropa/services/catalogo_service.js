@@ -1,8 +1,8 @@
-import { Op } from "sequelize";
+import { Op, col, fn } from "sequelize";
 import { noExiste } from "../../../core/services/common/errores.js";
 import { normalizarPaginacion, armarPaginacion } from "../../../core/services/common/pagination.js";
 import { CategoriaRopa, MarcaRopa, ColorRopa, GrupoTalle, Talle, GrupoCaracteristica, Caracteristica, Prenda, PrendaCaracteristica, PrendaVariante, PrendaImagen } from "../models/index.js";
-import { armarArbol, conDescendientes } from "../reglas.js";
+import { armarArbol, conDescendientes, contarPorRama } from "../reglas.js";
 import { otrosColores, wherePrendas } from "./prendas_service.js";
 
 // Tienda pública (ROP-10 a ROP-12): solo prendas activas de categorías visibles.
@@ -20,7 +20,15 @@ async function categoriasVisibles() {
 
 export async function arbolCategorias() {
   const visibles = await categoriasVisibles();
-  const arbol = armarArbol(visibles.map(({ id, nombre, slug, padre_id }) => ({ id, nombre, slug, padre_id })));
+  // ROP-88: las mismas prendas que lista el catálogo (activas), para que la tienda oculte las categorías vacías.
+  const propias = await Prenda.findAll({
+    where: { activo: true, categoria_id: visibles.map((c) => c.id) },
+    attributes: ["categoria_id", [fn("COUNT", col("id")), "cantidad"]], group: ["categoria_id"], raw: true,
+  });
+  const arbol = contarPorRama(
+    armarArbol(visibles.map(({ id, nombre, slug, padre_id }) => ({ id, nombre, slug, padre_id }))),
+    new Map(propias.map((p) => [p.categoria_id, Number(p.cantidad)])),
+  );
   // ROP-72: las principales llevan la foto de la prenda visible más nueva de su rama (para las tarjetas del inicio).
   const fotos = await Promise.all(arbol.map((raiz) => fotoDeRama(conDescendientes(visibles, raiz.id))));
   return arbol.map((raiz, i) => ({ ...raiz, foto: fotos[i] }));

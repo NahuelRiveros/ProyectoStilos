@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  avisaAlCliente, esquemaClaveSeguimiento, armarArbol, conDescendientes, creaCiclo, claveModelo, esEnvioGratis, esquemaColor, esquemaEstadoPedido, esquemaGrupoCaracteristica, esquemaMarca, esquemaMisDatos, esquemaPedidoCuenta, formatoComprobante, pideMotivo, problemaComprobante, problemaTransicion, proximoPaso, transferenciaDisponible, esquemaFiltrosCatalogo, esquemaFiltrosPanel, esquemaGrupoTalle, esquemaPedido, esquemaPrenda, problemaFotos, slug,
+  avisaAlCliente, esquemaClaveSeguimiento, armarArbol, conDescendientes, contarPorRama, creaCiclo, claveModelo, esEnvioGratis, esquemaColor, esquemaEstadoPedido, esquemaGrupoCaracteristica, esquemaMarca, esquemaMisDatos, esquemaPedidoCuenta, formatoComprobante, pideMotivo, problemaComprobante, problemaTransicion, proximoPaso, transferenciaDisponible, esquemaFiltrosCatalogo, esquemaFiltrosPanel, esquemaGrupoTalle, esquemaPedido, esquemaPrenda, problemaFotos, slug,
 } from "../src/modulos/tienda_ropa/reglas.js";
 
 const CATEGORIAS = [
@@ -25,6 +25,14 @@ test("ROP-01: árbol de categorías, descendientes y ciclos", () => {
   assert.equal(creaCiclo(CATEGORIAS, 1, 1), true, "adentro de sí misma");
   assert.equal(creaCiclo(CATEGORIAS, 3, 4), false);
   assert.equal(creaCiclo(CATEGORIAS, 3, null), false);
+});
+
+test("ROP-88: cada categoría cuenta sus prendas y las de adentro; sin prendas queda en 0", () => {
+  const [mujer, hombre] = contarPorRama(armarArbol(CATEGORIAS), new Map([[1, 1], [2, 2], [3, 4]]));
+  assert.equal(mujer.cantidad, 7, "1 propia + 2 en Remeras + 4 en Básicas");
+  assert.equal(mujer.hijas[0].cantidad, 6);
+  assert.equal(mujer.hijas[0].hijas[0].cantidad, 4);
+  assert.equal(hombre.cantidad, 0, "sin prendas cargadas");
 });
 
 test("ROP-01: la URL de una categoría o prenda es legible", () => {
